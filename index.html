@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="favicon.ico?v=1" sizes="48x48 32x32 16x16" />
+<link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png?v=1" />
+<link rel="icon" type="image/png" sizes="512x512" href="favicon-512.png?v=1" />
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1" />
+<title>Private Roulette — Live Random Video Chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<style>
+  :root{
+    --bg:#faf5ec; --surface:#ffffff; --surface2:#fff8ec; --ink:#1c1710; --muted:#6f6455;
+    --line:#e8ddc9; --red:#c1272d; --red-dark:#9e1f24; --gold:#a86e12; --gold-bg:#fdf0d0;
+    --green:#1a7a4c; --shadow:0 10px 30px rgba(28,23,16,.10); --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#131110; --surface:#1e1a17; --surface2:#26201b; --ink:#f6efe3; --muted:#b8ab98;
+      --line:#3a332b; --red:#e5484d; --red-dark:#c1272d; --gold:#e3b341; --gold-bg:#2e2616;
+      --green:#3ecf8e; --shadow:0 10px 30px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:"DM Sans",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased}
+  button{font:inherit}
+  .wrap{max-width:1080px;margin:0 auto;padding:16px 16px 44px}
+  .top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;padding:10px 0 14px;border-bottom:2px solid var(--ink)}
+  h1{font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:clamp(34px,6vw,54px);line-height:.95;letter-spacing:-.02em;margin:0}
+  h1 span{color:var(--red)}
+  .tagline{margin:6px 0 0;color:var(--muted);font-size:15px;max-width:52ch}
+  .pills{display:flex;flex-wrap:wrap;gap:8px}
+  .pill{font-family:"DM Mono",monospace;font-size:12px;letter-spacing:.04em;text-transform:uppercase;border:1.5px solid var(--ink);border-radius:999px;padding:8px 12px;background:var(--surface);white-space:nowrap}
+  .pill.solid{background:var(--ink);color:var(--bg)}
+  .pill.red{background:var(--red);border-color:var(--red);color:#fff}
+  .statusbar{margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:var(--ink);color:var(--bg);border-radius:14px;padding:14px 18px}
+  .statusbar .dot{width:11px;height:11px;border-radius:50%;background:#8a8175;flex:none}
+  .statusbar .dot.wait{background:#e3b341;box-shadow:0 0 0 5px rgba(227,179,65,.22)}
+  .statusbar .dot.live{background:#3ecf8e;box-shadow:0 0 0 5px rgba(62,207,142,.22)}
+  .statusbar .dot.err{background:#e5484d;box-shadow:0 0 0 5px rgba(229,72,77,.22)}
+  #statusText{font-family:"Bricolage Grotesque",sans-serif;font-weight:700;font-size:clamp(18px,3vw,24px);line-height:1.15}
+  #statusSub{font-size:13.5px;opacity:.85;width:100%}
+  #lobbyCount{font-family:"DM Mono",monospace;font-size:12px;text-transform:uppercase;letter-spacing:.06em;border:1px solid currentColor;border-radius:999px;padding:5px 10px;white-space:nowrap}
+  .stage{position:relative;margin-top:14px;background:#0d0b09;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);aspect-ratio:16/10}
+  @media (max-width:640px){.stage{aspect-ratio:3/4}}
+  #remoteVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#0d0b09}
+  #localVideo{position:absolute;right:12px;bottom:12px;width:clamp(104px,22%,180px);aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:2px solid rgba(255,255,255,.85);background:#222;transform:scaleX(-1);z-index:3;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  .stage-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;color:#f6efe3;z-index:2}
+  .stage-empty .big{font-family:"Bricolage Grotesque",sans-serif;font-size:clamp(22px,4vw,32px);font-weight:700;max-width:22ch;line-height:1.1}
+  .stage-empty p{margin:0;color:#cbbfa9;font-size:14.5px;max-width:44ch}
+  .stage-label{position:absolute;left:12px;top:12px;z-index:3;font-family:"DM Mono",monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:6px 10px}
+  .deck{background:var(--surface);border:1.5px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-top:14px;padding:16px}
+  .controls{display:flex;flex-wrap:wrap;gap:10px}
+  .btn{appearance:none;border:1.5px solid var(--ink);background:var(--surface);color:var(--ink);border-radius:999px;padding:12px 18px;font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px}
+  .btn:active{transform:translateY(1px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn-spin{flex:1 1 200px;background:var(--red);border-color:var(--red);color:#fff;font-family:"Bricolage Grotesque",sans-serif;font-size:21px;padding:14px 22px;box-shadow:0 6px 0 var(--red-dark)}
+  .btn-spin:active{box-shadow:0 2px 0 var(--red-dark)}
+  .btn-dark{background:var(--ink);color:var(--bg)}
+  .btn-gold{background:var(--gold-bg);border-color:var(--gold);color:var(--ink)}
+  .btn-danger{background:transparent;border-color:var(--red);color:var(--red)}
+  .hint{margin:12px 0 0;color:var(--muted);font-size:13.5px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  @media (max-width:720px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--surface);border:1.5px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+  .card h2{font-family:"Bricolage Grotesque",sans-serif;font-size:20px;margin:0 0 6px}
+  .card p{margin:0 0 12px;color:var(--muted);font-size:14.5px}
+  .invite-code{font-family:"DM Mono",monospace;font-size:26px;letter-spacing:.14em;text-align:center;border:1.5px dashed var(--gold);background:var(--gold-bg);border-radius:12px;padding:12px;margin:0 0 12px;color:var(--ink);word-break:break-all}
+  .row{display:flex;flex-wrap:wrap;gap:8px}
+  .row .btn{flex:1 1 auto}
+  .row input{flex:1 1 150px;min-height:48px;border:1.5px solid var(--line);border-radius:999px;padding:10px 16px;font:inherit;background:var(--surface2);color:var(--ink);text-transform:uppercase}
+  .msg{font-size:13.5px;min-height:20px;margin-top:10px;color:var(--green);font-weight:600}
+  .msg.err{color:var(--red)}
+  ol.steps{margin:0;padding-left:20px;color:var(--muted);font-size:14.5px}
+  ol.steps li{margin-bottom:8px}
+  ol.steps b{color:var(--ink)}
+  ul.rules{margin:0;padding-left:20px;color:var(--muted);font-size:14.5px}
+  ul.rules li{margin-bottom:8px}
+  ul.rules b{color:var(--ink)}
+  footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+  .gate{position:fixed;inset:0;z-index:50;background:rgba(10,8,6,.82);display:flex;align-items:center;justify-content:center;padding:16px}
+  .gate[hidden]{display:none}
+  .gate-card{background:var(--surface);color:var(--ink);border-radius:20px;max-width:520px;width:100%;padding:28px;box-shadow:var(--shadow);text-align:center;border:2px solid var(--ink)}
+  .gate-badge{display:inline-block;font-family:"DM Mono",monospace;font-size:12px;letter-spacing:.1em;border:1.5px solid var(--red);color:var(--red);border-radius:999px;padding:6px 12px;text-transform:uppercase}
+  .gate-card h2{font-family:"Bricolage Grotesque",sans-serif;font-size:32px;line-height:1.05;margin:14px 0 10px}
+  .gate-card p{color:var(--muted);margin:0 0 18px;font-size:15px}
+  .gate-card .btn{width:100%;margin-bottom:10px}
+  .gate-exit{display:inline-block;color:var(--muted);font-size:14px;margin-top:4px}
+  .locked{filter:blur(6px);pointer-events:none;user-select:none}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="gate" id="ageGate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <div class="gate-card">
+    <span class="gate-badge">Adults only · 18+</span>
+    <h2 id="gateTitle">Confirm you're 18 or older</h2>
+    <p>Private Roulette is a live random video chat for adults. You may be paired with a stranger on live camera. By entering you confirm you are at least 18, you will keep it legal and consensual, and you can leave or skip anyone at any time with Next or End.</p>
+    <button class="btn btn-spin" id="enterBtn" type="button" style="flex:none">I am 18+ — Enter</button>
+    <br>
+    <a class="gate-exit" href="https://www.google.com">I'm under 18 — exit</a>
+  </div>
+</div>
+
+<div class="wrap locked" id="app" aria-hidden="true">
+  <header class="top">
+    <div>
+      <h1>Private <span>Roulette</span></h1>
+      <p class="tagline">Real random video chat, browser to browser. Hit Start, get paired with whoever else is waiting right now, and hit Next to spin to someone new. Free — no tokens, no account, no timer.</p>
+    </div>
+    <div class="pills" aria-label="Highlights">
+      <span class="pill solid">Live pairing</span>
+      <span class="pill red">Free · Unlimited</span>
+      <span class="pill">No sign-up</span>
+    </div>
+  </header>
+
+  <div class="statusbar" role="status" aria-live="polite">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">Not started</span>
+    <span id="lobbyCount">Lobby: —</span>
+    <span id="statusSub">Press Start to turn on your camera and join the lobby. You'll only be matched with someone who is actually waiting — if nobody is here, this will say so.</span>
+  </div>
+
+  <section class="stage" aria-label="Live video">
+    <span class="stage-label">Stranger · live</span>
+    <video id="remoteVideo" autoplay playsinline></video>
+    <div class="stage-empty" id="stageEmpty">
+      <div class="big" id="stageBig">Your camera is off</div>
+      <p id="stageText">Press Start below. Your camera and mic turn on, you join the public lobby, and the first person waiting gets connected straight to your browser.</p>
+    </div>
+    <video id="localVideo" autoplay playsinline muted aria-label="Your camera preview"></video>
+  </section>
+
+  <section class="deck" aria-label="Chat controls">
+    <div class="controls">
+      <button class="btn btn-spin" id="startBtn" type="button">▶ &nbsp;START</button>
+      <button class="btn btn-dark" id="nextBtn" type="button" disabled>Next — spin →</button>
+      <button class="btn" id="endBtn" type="button" disabled>End</button>
+      <button class="btn" id="muteBtn" type="button" disabled>Mic: on</button>
+      <button class="btn" id="camBtn" type="button" disabled>Camera: on</button>
+      <button class="btn btn-danger" id="blockBtn" type="button" disabled>Report / Block</button>
+    </div>
+    <p class="hint">Start joins the lobby and keeps checking every few seconds while you wait. Next ends the current call and looks for a different person. Block ends the call, blocks that person on this device for this session, and looks for someone else. Nothing is recorded by this page. Press Space to start or spin.</p>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-label="Invite a specific person">
+      <h2>Skip the random line — invite your person</h2>
+      <p>Create a room code, send it to one person, and you'll connect directly instead of matching at random. Or enter a code you were sent to join theirs.</p>
+      <p class="invite-code" id="codeCard">······</p>
+      <div class="row">
+        <button class="btn btn-gold" id="createRoomBtn" type="button">Create room &amp; copy invite</button>
+        <button class="btn" id="newCodeBtn" type="button">New code</button>
+      </div>
+      <div class="msg" id="roomMsg" role="status"></div>
+      <label class="sr" for="joinInput">Enter a room code</label>
+      <div class="row" style="margin-top:8px">
+        <input id="joinInput" type="text" autocomplete="off" placeholder="Enter a code you were sent" maxlength="6" />
+        <button class="btn btn-dark" id="joinBtn" type="button">Join room</button>
+      </div>
+      <div class="msg" id="joinMsg" role="status"></div>
+    </section>
+
+    <section class="card" aria-label="How pairing works and ground rules">
+      <h2>How pairing works</h2>
+      <ol class="steps">
+        <li><b>Lobby</b> — when you press Start, this page registers you in a shared public lobby and checks back every 5 seconds for other people waiting.</li>
+        <li><b>Direct connection</b> — when someone is waiting, your browsers connect directly to each other for video. The lobby only introduces you; it doesn't carry or record your video.</li>
+        <li><b>No one here?</b> — the status will say “No one waiting right now.” Leave the page open, share the link, and you'll be matched as soon as someone else joins.</li>
+      </ol>
+      <h2 style="margin-top:18px">Ground rules</h2>
+      <ul class="rules">
+        <li><b>Adults only.</b> Anyone who looks under 18 — hit Next or Block and move on.</li>
+        <li><b>Consent first.</b> If it isn't a clear yes, it's a no. Skip anything that isn't.</li>
+        <li><b>No recording</b> the other person, and don't share their image anywhere.</li>
+      </ul>
+    </section>
+  </div>
+
+  <footer>Private Roulette — free random video chat for adults. Video connects directly between browsers; the public lobby only makes the introduction. Be kind, ask first, skip anything that isn't a yes.</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var BASKET_URL = 'https://peerbasket.bittu.dev/basket/private-roulette-lobby';
+  var ROOM_PREFIX = 'prvroulette-room-';
+  var ICE = { iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' }
+  ]};
+  function $(id){ return document.getElementById(id); }
+  var gate = $('ageGate'), app = $('app'), enterBtn = $('enterBtn');
+  var statusDot = $('statusDot'), statusText = $('statusText'), statusSub = $('statusSub'), lobbyCount = $('lobbyCount');
+  var remoteVideo = $('remoteVideo'), localVideo = $('localVideo');
+  var stageEmpty = $('stageEmpty'), stageBig = $('stageBig'), stageText = $('stageText');
+  var startBtn = $('startBtn'), nextBtn = $('nextBtn'), endBtn = $('endBtn'),
+      muteBtn = $('muteBtn'), camBtn = $('camBtn'), blockBtn = $('blockBtn');
+  var codeCard = $('codeCard'), roomMsg = $('roomMsg'), joinMsg = $('joinMsg'), joinInput = $('joinInput');
+
+  var ageOk = false;
+  var peer = null, myId = null, localStream = null;
+  var currentCall = null, remoteId = null;
+  var state = 'idle';
+  var heartbeat = null, connectTimer = null;
+  var micOn = true, camOn = true;
+  var blocked = {}, recent = {};
+  var roomMode = null;
+
+  function setStatus(kind, main, sub, count){
+    statusText.textContent = main;
+    if (sub != null) statusSub.textContent = sub;
+    statusDot.className = 'dot' + (kind ? ' ' + kind : '');
+    if (count != null) lobbyCount.textContent = 'Lobby: ' + count;
+  }
+  function stageShow(big, text){
+    stageEmpty.style.display = 'flex';
+    if (big) stageBig.textContent = big;
+    if (text) stageText.textContent = text;
+  }
+  function stageHide(){ stageEmpty.style.display = 'none'; }
+  function setControls(){
+    var active = state !== 'idle';
+    startBtn.disabled = active;
+    nextBtn.disabled = !active || !!roomMode;
+    endBtn.disabled = !active;
+    muteBtn.disabled = !localStream;
+    camBtn.disabled = !localStream;
+    blockBtn.disabled = !(state === 'matched' || state === 'connecting');
+  }
+
+  enterBtn.addEventListener('click', function(){
+    ageOk = true;
+    gate.hidden = true;
+    app.classList.remove('locked'); app.removeAttribute('aria-hidden');
+    var params = new URLSearchParams(location.search);
+    var room = (params.get('room') || '').trim().toUpperCase();
+    if (room.length >= 4) {
+      joinInput.value = room;
+      joinMsg.textContent = 'Room code ' + room + ' loaded from your link — joining it now.';
+      startGuest(room);
+    }
+  });
+
+  function getMedia(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('no-media'));
+    return navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+  }
+  function stopMedia(){
+    if (localStream) { localStream.getTracks().forEach(function(t){ t.stop(); }); localStream = null; }
+    localVideo.srcObject = null;
+  }
+  function parsePeers(data){
+    var list = [];
+    if (Array.isArray(data)) list = data;
+    else if (data && typeof data === 'object') {
+      if (Array.isArray(data.peers)) list = data.peers;
+      else if (Array.isArray(data.peerIds)) list = data.peerIds;
+      else if (Array.isArray(data.ids)) list = data.ids;
+      else if (Array.isArray(data.data)) list = data.data;
+      else list = Object.keys(data);
+    }
+    return list.map(function(p){
+      if (typeof p === 'string') return p;
+      if (p && typeof p === 'object') return p.peerId || p.id || p.peer_id || '';
+      return '';
+    }).filter(function(id){ return id && id !== myId && !blocked[id] && id.indexOf(ROOM_PREFIX) !== 0; });
+  }
+  function registerLobby(){
+    var body = JSON.stringify({ peer_id: myId, peerId: myId, id: myId });
+    function attempt(){
+      return fetch(BASKET_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body
+      }).then(function(r){
+        return r.text().then(function(t){
+          if (!t) return [];
+          try { return JSON.parse(t); } catch(e){ return []; }
+        });
+      }).then(function(data){
+        if (data && data.error) throw new Error('basket error');
+        return parsePeers(data);
+      });
+    }
+    return attempt().catch(function(){ return attempt().catch(function(){ return null; }); });
+  }
+  function leaveLobby(){
+    try {
+      fetch(BASKET_URL, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ peer_id: myId, peerId: myId, id: myId }),
+        keepalive: true
+      }).catch(function(){});
+    } catch(e){}
+  }
+  function makePeer(customId){
+    if (typeof Peer === 'undefined') {
+      setStatus('err', 'Connection failed — try again', 'The video library could not load. Check your connection and reload the page.', '—');
+      return null;
+    }
+    var opts = { debug: 0, config: ICE };
+    var p = customId ? new Peer(customId, opts) : new Peer(opts);
+    p.on('call', function(call){
+      if (!localStream) { try{ call.close(); }catch(e){} return; }
+      if (currentCall && remoteId === call.peer) { try{ call.close(); }catch(e){} return; }
+      if (blocked[call.peer]) { try{ call.close(); }catch(e){} return; }
+      if (currentCall) closeCall();
+      attachCall(call, call.peer);
+      try{ call.answer(localStream); }catch(e){}
+    });
+    p.on('error', function(err){
+      var type = err && err.type ? err.type : '';
+      if (type === 'peer-unavailable') {
+        clearTimeout(connectTimer);
+        if (roomMode && roomMode.role === 'guest') {
+          setStatus('err', 'Connection failed — try again', 'That room code has nobody hosting it right now. Check the code, or use Start for a random match.');
+          teardown(true);
+        } else if (state === 'connecting') {
+          setStatus('wait', 'Waiting for a stranger…', 'That person just left. Looking for someone else…');
+          state = 'waiting'; setControls();
+          stageShow('Waiting for a stranger…', 'That person just left — looking for someone else.');
+        }
+      } else if (type === 'unavailable-id') {
+        setStatus('err', 'Connection failed — try a new code', 'That room code is already in use. Generate a new code and send that one instead.');
+        teardown(true);
+      } else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
+        if (state !== 'matched') setStatus('err', 'Connection failed — try Next', 'Lost the connection service. Press End, then Start again.');
+      }
+    });
+    p.on('disconnected', function(){ try{ p.reconnect(); }catch(e){} });
+    return p;
+  }
+  function peerOpen(p){
+    return new Promise(function(resolve, reject){
+      var done = false;
+      p.on('open', function(id){ if(!done){ done = true; myId = id; resolve(id); } });
+      setTimeout(function(){ if(!done){ done = true; reject(new Error('open-timeout')); } }, 15000);
+    });
+  }
+  function attachCall(call, pid){
+    currentCall = call; remoteId = pid; state = 'connecting'; setControls();
+    setStatus('wait', 'Connecting…', 'Found someone — setting up the direct video connection between your browsers.');
+    stageShow('Connecting…', 'Setting up live video. This can take a few seconds.');
+    clearTimeout(connectTimer);
+    connectTimer = setTimeout(function(){
+      if (state === 'connecting') {
+        setStatus('err', 'Connection failed — try Next', 'The direct connection did not come through — this can happen on strict networks. Press Next to try someone else, or End and Start again.');
+        closeCall();
+        if (!roomMode) { state = 'waiting'; setControls(); stageShow('Waiting for a stranger…', 'Still in the lobby — looking again.'); }
+      }
+    }, 18000);
+    call.on('stream', function(remoteStream){
+      clearTimeout(connectTimer);
+      remoteVideo.srcObject = remoteStream;
+      state = 'matched'; setControls();
+      stageHide();
+      setStatus('live', 'Matched — you are live', 'Say hi. Press Next any time to spin to someone new, or End to leave. Block removes this person for this session.');
+    });
+    call.on('close', function(){
+      if (currentCall !== call) return;
+      currentCall = null; remoteVideo.srcObject = null;
+      if (state === 'matched' || state === 'connecting') {
+        if (roomMode) {
+          setStatus('wait', 'Call ended', 'The other person left the room. Press End, then create or join a room again — or use Start for random.');
+          state = 'waiting'; stageShow('They left', 'The other person ended the call.');
+        } else {
+          setStatus('wait', 'Waiting for a stranger…', 'They left. Looking for the next person…');
+          state = 'waiting'; stageShow('Waiting for a stranger…', 'Stay on this page — you will be matched as soon as someone else is waiting.');
+        }
+        setControls();
+      }
+    });
+    call.on('error', function(){
+      if (state !== 'matched') setStatus('err', 'Connection failed — try Next', 'Something broke on that connection. Press Next to try someone else.');
+    });
+  }
+  function closeCall(){
+    clearTimeout(connectTimer);
+    if (currentCall) { try{ currentCall.close(); }catch(e){} currentCall = null; }
+    remoteVideo.srcObject = null; remoteId = null;
+  }
+  function tryMatch(peers){
+    if (state !== 'waiting' || roomMode || !peer || !localStream) return;
+    var fresh = peers.filter(function(id){ return !recent[id]; });
+    var candidates = fresh.length ? fresh : peers;
+    if (!candidates.length) {
+      setStatus('wait', 'No one waiting right now', 'You are in the lobby and this page checks every 5 seconds. Leave it open and share the link — you will be matched the moment someone else joins.', 'just you');
+      stageShow('No one waiting right now', 'You are first in an empty lobby. Leave this page open — or send the link or a room code to someone and you will connect as soon as they join.');
+      return;
+    }
+    lobbyCount.textContent = 'Lobby: ' + (candidates.length + 1) + ' here';
+    var target = candidates[Math.floor(Math.random() * candidates.length)];
+    if (myId < target) {
+      setStatus('wait', 'Waiting for a stranger…', 'Someone is here — connecting you both now.', (candidates.length + 1) + ' here');
+      stageShow('Connecting…', 'Someone is here — connecting you both now.');
+      return;
+    }
+    state = 'connecting'; setControls();
+    var call;
+    try { call = peer.call(target, localStream); } catch(e){ state = 'waiting'; setControls(); return; }
+    if (!call) { state = 'waiting'; setControls(); return; }
+    attachCall(call, target);
+  }
+  function heartbeatTick(){
+    if (roomMode || state === 'idle') return;
+    registerLobby().then(function(peers){
+      if (peers === null) {
+        if (state === 'waiting') setStatus('err', 'Connection failed — try Next', 'The lobby could not be reached just now. This page keeps retrying every 5 seconds — or press End and Start again.', 'unreachable');
+        return;
+      }
+      if (state === 'waiting') tryMatch(peers);
+    });
+  }
+  function beginSession(customId, afterOpen){
+    setStatus('wait', 'Starting your camera…', 'Allow camera and mic access when your browser asks.');
+    var mediaP = getMedia();
+    mediaP.then(function(stream){
+      localStream = stream; micOn = true; camOn = true;
+      muteBtn.textContent = 'Mic: on'; camBtn.textContent = 'Camera: on';
+      localVideo.srcObject = stream; localVideo.style.opacity = '1';
+      peer = makePeer(customId);
+      if (!peer) { stopMedia(); state = 'idle'; setControls(); return; }
+      return peerOpen(peer).then(function(){
+        state = 'waiting'; setControls();
+        if (afterOpen) { afterOpen(); return; }
+        setStatus('wait', 'Waiting for a stranger…', 'You are in the lobby. Looking for someone now…');
+        stageShow('Waiting for a stranger…', 'Looking for someone who is waiting right now.');
+        registerLobby().then(function(peers){
+          if (peers === null) setStatus('err', 'Connection failed — try Next', 'The lobby could not be reached. Retrying every 5 seconds…', 'unreachable');
+          else tryMatch(peers);
+        });
+        clearInterval(heartbeat); heartbeat = setInterval(heartbeatTick, 5000);
+      });
+    }).catch(function(err){
+      if (err && err.message === 'open-timeout') {
+        setStatus('err', 'Connection failed — try again', 'The connection service took too long to answer. Press Start to try again.');
+      } else {
+        setStatus('err', 'Camera blocked', 'Camera or mic access was denied, or no camera was found. Allow access in your browser and press Start again.');
+        stageShow('Camera is off', 'Allow camera and mic access, then press Start.');
+      }
+      if (peer) { try{ peer.destroy(); }catch(e){} peer = null; }
+      stopMedia();
+      state = 'idle'; setControls();
+    });
+  }
+  function teardown(stopCam){
+    clearInterval(heartbeat); heartbeat = null;
+    closeCall(); leaveLobby();
+    if (peer) { try{ peer.destroy(); }catch(e){} peer = null; }
+    myId = null; remoteId = null; roomMode = null;
+    if (stopCam !== false) stopMedia();
+    state = 'idle'; setControls();
+  }
+
+  startBtn.addEventListener('click', function(){
+    if (!ageOk || state !== 'idle') return;
+    roomMode = null;
+    beginSession(null, null);
+  });
+  nextBtn.addEventListener('click', function(){
+    if (state === 'idle' || roomMode) return;
+    if (remoteId) recent[remoteId] = Date.now();
+    closeCall();
+    state = 'waiting'; setControls();
+    setStatus('wait', 'Waiting for a stranger…', 'Spinning — looking for a different person…');
+    stageShow('Spinning…', 'Looking for someone new.');
+    registerLobby().then(function(peers){ if (peers) tryMatch(peers); });
+  });
+  endBtn.addEventListener('click', function(){
+    teardown(true);
+    setStatus('', 'Not started', 'Press Start to turn on your camera and join the lobby.');
+    lobbyCount.textContent = 'Lobby: —';
+    stageShow('Your camera is off', 'Press Start below to join the lobby again.');
+  });
+  muteBtn.addEventListener('click', function(){
+    if (!localStream) return;
+    micOn = !micOn;
+    localStream.getAudioTracks().forEach(function(t){ t.enabled = micOn; });
+    muteBtn.textContent = micOn ? 'Mic: on' : 'Mic: muted';
+  });
+  camBtn.addEventListener('click', function(){
+    if (!localStream) return;
+    camOn = !camOn;
+    localStream.getVideoTracks().forEach(function(t){ t.enabled = camOn; });
+    camBtn.textContent = camOn ? 'Camera: on' : 'Camera: off';
+    localVideo.style.opacity = camOn ? '1' : '0.25';
+  });
+  blockBtn.addEventListener('click', function(){
+    if (state !== 'matched' && state !== 'connecting') return;
+    if (remoteId) { blocked[remoteId] = true; recent[remoteId] = Date.now(); }
+    closeCall();
+    if (roomMode) {
+      teardown(true);
+      setStatus('', 'Blocked — call ended', 'That person is blocked on this device for this session. Press Start for a random match, or create a new room.');
+      stageShow('Call ended', 'That person is blocked for this session.');
+      return;
+    }
+    state = 'waiting'; setControls();
+    setStatus('wait', 'Blocked — looking for someone else…', 'That person will not be matched with you again this session.');
+    stageShow('Spinning…', 'Looking for someone new.');
+    registerLobby().then(function(peers){ if (peers) tryMatch(peers); });
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.code === 'Space' && ageOk && document.activeElement && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      if (state === 'idle') startBtn.click();
+      else if (!roomMode) nextBtn.click();
+    }
+  });
+  window.addEventListener('pagehide', function(){ leaveLobby(); });
+
+  function makeCode(){
+    var chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', out = '';
+    for (var i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+  var roomCode = makeCode();
+  function showCode(){ codeCard.textContent = roomCode; }
+  showCode();
+  $('newCodeBtn').addEventListener('click', function(){
+    roomCode = makeCode(); showCode();
+    roomMsg.textContent = 'New code ready — create the room with this one.';
+    roomMsg.className = 'msg';
+  });
+  $('createRoomBtn').addEventListener('click', function(){
+    if (!ageOk) return;
+    var code = roomCode;
+    var msg = 'Join my Private Roulette room — open Private Roulette, tap "I am 18+", and enter room code: ' + code + ' — we connect live, free, no sign-up. Adults 18+ only.';
+    function copied(){ roomMsg.textContent = 'Invite copied — send it to your person. Starting your room now…'; roomMsg.className = 'msg'; }
+    function fallbackCopy(){ roomMsg.textContent = 'Share this code with your person: ' + code + ' — starting your room now.'; roomMsg.className = 'msg'; }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(msg).then(copied).catch(fallbackCopy);
+    else fallbackCopy();
+    teardown(true);
+    roomMode = { role: 'host', code: code };
+    beginSession(ROOM_PREFIX + code.toLowerCase(), function(){
+      setStatus('wait', 'Room ' + code + ' — waiting for your person', 'Your room is live. When they open your link or enter the code, you connect directly. Random matching is off while you host a room.');
+      stageShow('Waiting in room ' + code, 'Send your invite link or code — you will connect the moment they join.');
+      lobbyCount.textContent = 'Room: ' + code;
+      setControls();
+    });
+  });
+  function startGuest(code){
+    code = (code || '').trim().toUpperCase();
+    if (code.length < 4) {
+      joinMsg.textContent = 'Enter the full code you were sent.';
+      joinMsg.className = 'msg err';
+      return;
+    }
+    teardown(true);
+    roomMode = { role: 'guest', code: code };
+    beginSession(null, function(){
+      setStatus('wait', 'Joining room ' + code + '…', 'Connecting directly to the person who sent you this code.');
+      stageShow('Joining room ' + code + '…', 'Connecting you directly now.');
+      lobbyCount.textContent = 'Room: ' + code;
+      var call;
+      try { call = peer.call(ROOM_PREFIX + code.toLowerCase(), localStream); } catch(e){ call = null; }
+      if (!call) {
+        setStatus('err', 'Connection failed — try again', 'Could not start that call. Check the code and try again.');
+        return;
+      }
+      attachCall(call, ROOM_PREFIX + code.toLowerCase());
+      joinMsg.textContent = 'Joining room ' + code + '…';
+      joinMsg.className = 'msg';
+      setControls();
+    });
+  }
+  $('joinBtn').addEventListener('click', function(){ if (ageOk) startGuest(joinInput.value); });
+
+  setControls();
+})();
+</script>
+</body>
+</html>
